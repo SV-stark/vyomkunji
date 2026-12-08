@@ -416,15 +416,9 @@ fn known_vendor_directories() -> Vec<String> {
     let mut dirs = Vec::new();
     let push = |dirs: &mut Vec<String>, p: &str| dirs.push(p.to_string());
 
-    // Watchdata / ProxKey
-    push(
-        &mut dirs,
-        r"C:\Windows\System32\Watchdata\PROXKey CSP India V3.0",
-    );
-    push(
-        &mut dirs,
-        r"C:\Windows\SysWOW64\Watchdata\PROXKey CSP India V3.0",
-    );
+    // Watchdata / ProxKey (covers PROXKey CSP India V3.0, V4.0, etc.)
+    push(&mut dirs, r"C:\Windows\System32\Watchdata");
+    push(&mut dirs, r"C:\Windows\SysWOW64\Watchdata");
     push(&mut dirs, r"C:\Program Files\Watchdata");
     push(&mut dirs, r"C:\Program Files (x86)\Watchdata");
 

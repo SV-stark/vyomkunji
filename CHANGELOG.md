@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.6.2] - 2026-12-08
+
+### Changed
+- **Dependencies**: Updated `fastframe-*` crates to `v0.17.1`, `tray-icon` to `0.27.0`, `rfd` to `0.18.0`, and ran `cargo update` across `Cargo.lock`.
+- **GUI modularization**: Split the desktop GUI into `native-app/src/bin/gui/` (`state.rs`, `render.rs`) and `native-app/src/bin/gui.rs`.
+
+### Fixed
+- **Watchdata PROXKey V4.0+ token detection (`pkcs11.rs`)**: Scan `C:\Windows\System32\Watchdata` and `C:\Windows\SysWOW64\Watchdata` instead of hardcoding `PROXKey CSP India V3.0`, restoring automatic detection for `PROXKey CSP India V4.0` and newer Watchdata drivers.
+- **Tray menu event handler (`state.rs`)**: Wrapped `MenuEvent::set_event_handler` callback in `std::sync::Arc::new` for `tray-icon` `0.27.0` / `muda` `0.22.2` compatibility.
+
+---
+
 ## [0.6.1] - 2026-11-17
 
 ### Added
