@@ -221,7 +221,7 @@ impl App {
         // Install process-wide handlers before building the icon.
         let tx_menu = tx.clone();
         let wake_menu = wake_for_menu.clone();
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             let id = event.id.0.as_str();
             let ev = match id {
                 "show" => Some(fastframe_tray::Event::Menu("show")),
@@ -234,7 +234,7 @@ impl App {
             {
                 wake_menu.wake();
             }
-        }));
+        })));
         let tx_click = tx.clone();
         let wake_click = wake_for_click.clone();
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
