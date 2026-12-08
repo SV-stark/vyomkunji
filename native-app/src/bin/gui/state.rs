@@ -130,10 +130,13 @@ impl App {
     pub(super) fn new(waker: &fastframe_shell::Waker) -> Self {
         startup_log("App::new begin");
         let (tx, rx) = std::sync::mpsc::channel::<GuiRequest>();
-        let bridge = std::thread::spawn(move || bridge::serve_gui(tx).ok())
-            .join()
-            .ok()
-            .flatten();
+        let wake_for_bridge = waker.clone();
+        let bridge = std::thread::spawn(move || {
+            bridge::serve_gui_with_wake(tx, move || wake_for_bridge.wake()).ok()
+        })
+        .join()
+        .ok()
+        .flatten();
         let (bridge_port, _bridge_token) = match bridge {
             Some((port, token)) => (Some(port), Some(token)),
             None => (None, None),
@@ -412,13 +415,15 @@ impl App {
                 self.tokens = tokens.clone();
                 self.selected = 0;
                 self.token_signature = signature;
-                pkcs11::save_last_module(&module);
-                // Keep the manager even when no token is inserted: the presence
-                // probe is cheap and will pick the token up on reinsertion.
-                self.manager = Some((module, tm));
                 if n == 0 {
+                    // Don't lock onto an empty fallback driver or overwrite
+                    // last_module.txt; clear manager so refresh_token() keeps
+                    // scanning until a real token is inserted.
+                    self.manager = None;
                     self.set_status(Level::Warn, "No token inserted".to_string());
                 } else {
+                    pkcs11::save_last_module(&module);
+                    self.manager = Some((module, tm));
                     self.set_status(Level::Ok, format!("Token connected · {} certificate(s)", n));
                 }
             }

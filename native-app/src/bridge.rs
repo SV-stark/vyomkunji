@@ -179,6 +179,15 @@ fn is_authorized(req: &Value, expected: &str) -> bool {
 pub fn serve_gui(
     to_gui: std::sync::mpsc::Sender<(Value, std::sync::mpsc::Sender<Value>)>,
 ) -> std::io::Result<(u16, String)> {
+    serve_gui_with_wake(to_gui, || {})
+}
+
+/// Spawn a GUI bridge server, invoking `wake` whenever a new request is
+/// queued so a sleeping or tray-hidden GUI processes it immediately.
+pub fn serve_gui_with_wake(
+    to_gui: std::sync::mpsc::Sender<(Value, std::sync::mpsc::Sender<Value>)>,
+    wake: impl Fn() + Send + Sync + 'static,
+) -> std::io::Result<(u16, String)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let token = random_token();
@@ -188,6 +197,7 @@ pub fn serve_gui(
     write_port(port)?;
 
     let expected = token.clone();
+    let wake = std::sync::Arc::new(wake);
     std::thread::spawn(move || {
         loop {
             let (stream, _) = match listener.accept() {
@@ -196,6 +206,7 @@ pub fn serve_gui(
             };
             let to_gui = to_gui.clone();
             let expected = expected.clone();
+            let wake = std::sync::Arc::clone(&wake);
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(match stream.try_clone() {
                     Ok(s) => s,
@@ -223,6 +234,7 @@ pub fn serve_gui(
                 if to_gui.send((req.clone(), resp_tx)).is_err() {
                     return;
                 }
+                wake();
                 let response = resp_rx.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| {
                 serde_json::json!({"ok": false, "error": {"code": "USER_CANCELLED", "message": "Timed out"}})
             });

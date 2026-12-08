@@ -2,7 +2,7 @@
 ; Build with ISCC.exe installer\vyomkunji.iss
 
 #define MyAppName "VyomKunji"
-#define MyAppVersion "0.6.2"
+#define MyAppVersion "0.6.3"
 #define MyAppPublisher "VyomKunji Contributors"
 #define MyAppURL "https://github.com/SV-stark/vyomkunji"
 #define MyAppExeName "vyomkunji.exe"

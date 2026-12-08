@@ -891,17 +891,43 @@ pub struct CertInfo {
 }
 
 impl TokenManager {
+    fn probe_module_sync(
+        path: String,
+        timeout: std::time::Duration,
+    ) -> Result<(Self, serde_json::Value), String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker_path = path.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                let manager = Self::new(&worker_path)?;
+                let tokens = manager.list_tokens()?;
+                Ok::<_, String>((manager, tokens))
+            })();
+            let _ = tx.send(result);
+        });
+        match rx.recv_timeout(timeout) {
+            Ok(res) => res,
+            Err(_) => {
+                mark_unresponsive(&path);
+                Err(format!("{}: driver did not respond", path))
+            }
+        }
+    }
+
     /// Detect a module and return it together with its token list.
     ///
     /// Every candidate is probed on its own thread with a timeout. Some vendor
     /// drivers block indefinitely when a reader is present but no card is
-    /// inserted; without the timeout detection would never finish. A driver
-    /// that times out is skipped for the rest of the session, and the user can
-    /// explicitly retry from Settings.
+    /// inserted; without the timeout detection would never finish. Remaining
+    /// candidates are probed concurrently so worst-case detection stays bounded
+    /// to a single timeout window.
     pub fn auto_connected(
         timeout: std::time::Duration,
     ) -> Result<(String, Self, serde_json::Value), String> {
-        let candidates = default_module_paths();
+        let candidates: Vec<String> = default_module_paths()
+            .into_iter()
+            .filter(|p| Path::new(p).exists() && !is_unresponsive(p))
+            .collect();
         if candidates.is_empty() {
             return Err("No PKCS#11 module found (set VYOMKUNJI_PKCS11_MODULE)".to_string());
         }
@@ -909,48 +935,80 @@ impl TokenManager {
         let mut last_err = String::new();
         let mut fallback: Option<(String, Self, serde_json::Value)> = None;
 
-        for path in candidates {
-            if !Path::new(&path).exists() || is_unresponsive(&path) {
-                continue;
-            }
-
-            let (tx, rx) = std::sync::mpsc::channel();
-            let worker_path = path.clone();
-            std::thread::spawn(move || {
-                let result = (|| {
-                    let manager = Self::new(&worker_path)?;
-                    let tokens = manager.list_tokens()?;
-                    Ok::<_, String>((manager, tokens))
-                })();
-                let _ = tx.send(result);
-            });
-
-            match rx.recv_timeout(timeout) {
-                Ok(Ok((manager, tokens))) => {
+        // Fast path: probe the first candidate (usually last_module_hint) alone
+        // so we don't spawn threads for other drivers when the known one works.
+        let mut iter = candidates.into_iter();
+        if let Some(first) = iter.next() {
+            match Self::probe_module_sync(first.clone(), timeout) {
+                Ok((manager, tokens)) => {
                     let has_certs = tokens
                         .as_array()
                         .map(|items| !items.is_empty())
                         .unwrap_or(false);
                     if has_certs {
-                        return Ok((path, manager, tokens));
+                        return Ok((first, manager, tokens));
                     }
-                    // Keep the first module that loaded but exposed no
-                    // certificates, so a scanned-but-empty token still reports
-                    // a useful status instead of "no module".
-                    if fallback.is_none() {
-                        fallback = Some((path, manager, tokens));
-                    }
+                    fallback = Some((first, manager, tokens));
                 }
-                Ok(Err(e)) => {
-                    if last_err.is_empty() {
-                        last_err = format!("{}: {}", path, e);
-                    }
+                Err(e) => {
+                    last_err = format!("{}: {}", first, e);
                 }
-                Err(_) => {
-                    mark_unresponsive(&path);
-                    if last_err.is_empty() {
-                        last_err = format!("{}: driver did not respond", path);
+            }
+        }
+
+        let rest: Vec<String> = iter.collect();
+        if !rest.is_empty() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut pending: std::collections::HashSet<String> =
+                rest.iter().map(|p| p.to_ascii_lowercase()).collect();
+
+            for path in rest {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let result = (|| {
+                        let manager = Self::new(&path)?;
+                        let tokens = manager.list_tokens()?;
+                        Ok::<_, String>((manager, tokens))
+                    })();
+                    let _ = tx.send((path, result));
+                });
+            }
+            drop(tx);
+
+            let deadline = std::time::Instant::now() + timeout;
+            while !pending.is_empty() {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                match rx.recv_timeout(remaining) {
+                    Ok((path, Ok((manager, tokens)))) => {
+                        pending.remove(&path.to_ascii_lowercase());
+                        let has_certs = tokens
+                            .as_array()
+                            .map(|items| !items.is_empty())
+                            .unwrap_or(false);
+                        if has_certs {
+                            return Ok((path, manager, tokens));
+                        }
+                        if fallback.is_none() {
+                            fallback = Some((path, manager, tokens));
+                        }
                     }
+                    Ok((path, Err(e))) => {
+                        pending.remove(&path.to_ascii_lowercase());
+                        if last_err.is_empty() {
+                            last_err = format!("{}: {}", path, e);
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+
+            for unresponsive in pending {
+                mark_unresponsive(&unresponsive);
+                if last_err.is_empty() {
+                    last_err = format!("{}: driver did not respond", unresponsive);
                 }
             }
         }

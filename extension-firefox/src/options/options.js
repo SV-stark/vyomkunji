@@ -32,18 +32,17 @@ async function testConnection() {
 
 async function loadStatus() {
   try {
-    const status = await sendNative({ id: crypto.randomUUID(), type: "status" });
-    if (status?.ok) {
+    const tokens = await sendNative({ id: crypto.randomUUID(), type: "listTokens" });
+    if (tokens?.ok) {
       $("hostStatus").textContent = "Running & Authenticated";
       $("hostStatus").className = "status-ok";
-      $("modulePath").textContent = status.module || "Auto-detected (System)";
+      $("modulePath").textContent = tokens.module || "Auto-detected (System)";
     } else {
-      $("hostStatus").textContent = status?.error?.code === "HOST_UNAVAILABLE" ? "Host Not Registered" : "Disconnected";
+      $("hostStatus").textContent = tokens?.error?.code === "HOST_UNAVAILABLE" ? "Host Not Registered" : "Disconnected";
       $("hostStatus").className = "status-err";
       $("modulePath").textContent = "—";
     }
 
-    const tokens = await sendNative({ id: crypto.randomUUID(), type: "listTokens" });
     const tokenList = (tokens?.ok && Array.isArray(tokens.tokens)) ? tokens.tokens : [];
     const certSelect = $("defaultCertSelect");
     certSelect.innerHTML = "";
@@ -73,7 +72,7 @@ async function loadStatus() {
       }
       $("certCount").textContent = `${certCount} certificate(s) available`;
     } else {
-      $("tokenStatus").textContent = status?.ok ? "No USB token inserted" : "—";
+      $("tokenStatus").textContent = tokens?.ok ? "No USB token inserted" : (tokens?.error?.message || "—");
       $("certCount").textContent = "0 certificates found";
     }
   } catch (e) {

@@ -170,16 +170,19 @@ fn handle(req: &Req, mock: bool) -> Resp {
                 Ok(v) => v,
                 Err(e) => return err("NO_PKCS11_MODULE", e),
             };
-            let cert_selected = tokens
+            let has_token = tokens
                 .as_array()
                 .map(|items| !items.is_empty())
                 .unwrap_or(false);
+            if has_token {
+                pkcs11::save_last_module(&module);
+            }
             Resp {
                 id: req.id.clone(),
                 ok: true,
                 module: Some(module),
-                token_connected: Some(true),
-                cert_selected: Some(cert_selected),
+                token_connected: Some(has_token),
+                cert_selected: Some(has_token),
                 ..Default::default()
             }
         }
@@ -205,11 +208,18 @@ fn handle(req: &Req, mock: bool) -> Resp {
                 Ok(v) => v,
                 Err(e) => return err("NO_PKCS11_MODULE", e),
             };
+            let has_token = tokens
+                .as_array()
+                .map(|items| !items.is_empty())
+                .unwrap_or(false);
+            if has_token {
+                pkcs11::save_last_module(&module);
+            }
             Resp {
                 id: req.id.clone(),
                 ok: true,
                 module: Some(module),
-                token_connected: Some(true),
+                token_connected: Some(has_token),
                 tokens: Some(tokens),
                 ..Default::default()
             }
@@ -220,17 +230,31 @@ fn handle(req: &Req, mock: bool) -> Resp {
                 .get("certCN")
                 .and_then(|v| v.as_str())
                 .or_else(|| payload.get("certId").and_then(|v| v.as_str()));
-            let _ = bridge::request_gui(
+            match bridge::request_gui(
                 &serde_json::json!({
                     "type": "selectCert",
                     "certCN": cert_cn
                 }),
                 Duration::from_millis(1000),
-            );
-            Resp {
-                id: req.id.clone(),
-                ok: true,
-                ..Default::default()
+            ) {
+                Some(resp) if resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) => Resp {
+                    id: req.id.clone(),
+                    ok: true,
+                    ..Default::default()
+                },
+                Some(resp) => {
+                    let msg = resp
+                        .get("error")
+                        .and_then(|e| e.get("message"))
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("Certificate selection failed")
+                        .to_string();
+                    err("SELECT_CERT_FAILED", msg)
+                }
+                None => err(
+                    "GUI_UNAVAILABLE",
+                    "VyomKunji desktop app is not running".to_string(),
+                ),
             }
         }
         "sign" => {

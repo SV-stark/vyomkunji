@@ -6,6 +6,19 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.6.3] - 2026-12-08
+
+### Changed
+- **Parallel PKCS#11 fallback probing (`pkcs11.rs`)**: `TokenManager::auto_connected()` still tries `last_module_hint` first, then probes remaining candidate drivers concurrently within a single `PROBE_TIMEOUT` window instead of blocking sequentially for up to 30+ seconds.
+- **Single-call Options status (`options.js`)**: `loadStatus()` now uses a single `listTokens` request instead of sequential `status` + `listTokens` calls, and displays native-host errors instead of silently showing `"No USB token inserted"`.
+
+### Fixed
+- **Instant GUI bridge wake (`bridge.rs`, `state.rs`)**: Added `bridge::serve_gui_with_wake` to call `waker.wake()` whenever a native-host request arrives, eliminating 2s timeouts when the desktop app is idle or hidden in the tray.
+- **Fallback module lock-in (`state.rs`, `main.rs`)**: Stopped persisting empty-slot fallback drivers to `last_module.txt` or locking `self.manager` when `n == 0`, so hot-plugging a real token is picked up automatically; also persisted `last_module.txt` from `vyomkunji-host` on direct token detection.
+- **Accurate `token_connected` and `selectCert` responses (`main.rs`)**: `status` and `listTokens` now report `token_connected: false` when no token is present, and `selectCert` reports `GUI_UNAVAILABLE` / `SELECT_CERT_FAILED` instead of silently returning `ok: true`.
+
+---
+
 ## [0.6.2] - 2026-12-08
 
 ### Changed
