@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.6.4] - 2026-12-08
+
+### Fixed
+- **Prevented `WDPKCS.dll` access-violation crash (`pkcs11.rs`, `state.rs`)**: Serialized all `TokenManager` PKCS#11 calls (`token_signature`, `list_tokens`, `sign_with`) with a mutex, paused presence polling while a sign job is active, and rejected empty signing payloads (`EMPTY_DATA`) before invoking `session.sign`.
+- **MCA21 DSC association & token-list interception (`interceptor-main.js`, `generic.js`)**: Normalized whitespace and broadened health/cert-list detection (`emsigneraction=`, `getcertlist`, `gettokens`, `getdetails`), added emSigner-compatible certificate fields (`commonName`, `CommonName`, `SerialNumber`, `Issuer`, `ValidFrom`, `ValidTo`, `Cert`), rejected empty-body sign requests, and avoided hijacking portal buttons when no signing data element is present on the page.
+
+---
+
 ## [0.6.3] - 2026-12-08
 
 ### Changed

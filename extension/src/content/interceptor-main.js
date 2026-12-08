@@ -46,7 +46,7 @@
 
   function isHealthUrl(url, body) {
     const str = String(url || "").toLowerCase();
-    const bodyStr = String(body || "").toLowerCase();
+    const compactBody = String(body || "").toLowerCase().replace(/\s+/g, "");
     const path = str.split("?")[0].replace(/^(https?|ws|wss):\/\/[^/]+/i, "").toLowerCase();
     if (path === "" || path === "/" || path === "/isalive" || path === "/check" || path === "/ping" || path === "/version" || path === "/status" || path === "/checkservice") {
       return true;
@@ -54,7 +54,15 @@
     if (path.includes("version") && !path.includes("sign")) {
       return true;
     }
-    if (bodyStr.includes('"action":"check"') || bodyStr.includes('"action":"isalive"') || bodyStr.includes('"action":"version"')) {
+    if (
+      compactBody.includes('"action":"check"') ||
+      compactBody.includes('"action":"isalive"') ||
+      compactBody.includes('"action":"version"') ||
+      compactBody.includes("emsigneraction=isalive") ||
+      compactBody.includes("emsigneraction=check") ||
+      compactBody.includes("action=isalive") ||
+      compactBody.includes("action=check")
+    ) {
       return true;
     }
     return false;
@@ -62,15 +70,36 @@
 
   function isCertListUrl(url, body) {
     const str = String(url || "").toLowerCase();
-    const bodyStr = String(body || "").toLowerCase();
+    const compactBody = String(body || "").toLowerCase().replace(/\s+/g, "");
     return (
       str.includes("getcertificates") ||
       str.includes("getcertificate") ||
+      str.includes("getcertlist") ||
       str.includes("dsc/getcert") ||
       str.includes("listtokens") ||
-      bodyStr.includes('"action":"getcertificates"') ||
-      bodyStr.includes('"action":"listtokens"') ||
-      bodyStr.includes('"action":"getcert"')
+      str.includes("gettokens") ||
+      str.includes("gettokenlist") ||
+      str.includes("certlist") ||
+      str.includes("getdetails") ||
+      str.includes("dscdetails") ||
+      str.includes("listcertificates") ||
+      str.includes("fetchcertificates") ||
+      compactBody.includes('"action":"getcertificates"') ||
+      compactBody.includes('"action":"getcert"') ||
+      compactBody.includes('"action":"getcertlist"') ||
+      compactBody.includes('"action":"listtokens"') ||
+      compactBody.includes('"action":"gettokens"') ||
+      compactBody.includes('"action":"getdetails"') ||
+      compactBody.includes('"type":"getcertificates"') ||
+      compactBody.includes('"command":"getcertificates"') ||
+      compactBody.includes('"emsigneraction":"getcert"') ||
+      compactBody.includes('"emsigneraction":"getcertificates"') ||
+      compactBody.includes("emsigneraction=getcert") ||
+      compactBody.includes("action=getcertificates") ||
+      compactBody.includes("action=getcert") ||
+      compactBody.includes("action=listtokens") ||
+      compactBody.includes("action=gettokens") ||
+      compactBody.includes("action=getdetails")
     );
   }
 
@@ -118,8 +147,18 @@
         status: "success",
         status_code: 200,
         certificates: certList,
+        data: certList,
         certificate: primary.certificate || primary.cert || "",
         cert: primary.certificate || primary.cert || ""
+      };
+    }
+
+    if (!body || !String(body).trim()) {
+      return {
+        status: "failed",
+        status_code: 400,
+        errorMessage: "No signing payload provided",
+        error: "No signing payload provided"
       };
     }
 

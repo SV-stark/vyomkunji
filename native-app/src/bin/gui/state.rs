@@ -442,7 +442,7 @@ impl App {
     /// reading certificates takes seconds on some tokens, so a changed
     /// presence/serial triggers a background re-connect instead.
     fn refresh_token(&mut self) {
-        if self.demo_key {
+        if self.demo_key || self.sign_rx.is_some() {
             return;
         }
         // Throttle.
@@ -694,6 +694,13 @@ impl App {
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let bytes = B64.decode(data_b64).unwrap_or_default();
+        if bytes.is_empty() {
+            let _ = resp.send(serde_json::json!({
+                "ok": false,
+                "error": {"code": "EMPTY_DATA", "message": "No data to sign"}
+            }));
+            return;
+        }
         let already_hashed = payload
             .and_then(|p| p.get("alreadyHashed"))
             .and_then(|v| v.as_bool())

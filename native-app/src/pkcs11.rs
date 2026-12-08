@@ -180,6 +180,10 @@ impl<'a> Default for SignOptions<'a> {
 #[derive(Clone)]
 pub struct TokenManager {
     pkcs11: Pkcs11,
+    /// Vendor PKCS#11 DLLs (notably Watchdata WDPKCS.dll) can access-violate
+    /// when polled for presence concurrently with login/signing, even with
+    /// OS_LOCKING_OK. Serialize all calls into this module instance.
+    lock: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 /// How long to wait for a single driver to initialise and list its token.
@@ -1033,7 +1037,10 @@ impl TokenManager {
             Ok::<_, String>(pk)
         }));
         match load {
-            Ok(Ok(pk)) => Ok(Self { pkcs11: pk }),
+            Ok(Ok(pk)) => Ok(Self {
+                pkcs11: pk,
+                lock: std::sync::Arc::new(std::sync::Mutex::new(())),
+            }),
             Ok(Err(e)) => Err(e),
             Err(_) => Err(format!("panic while loading {}", module_path)),
         }
@@ -1044,6 +1051,7 @@ impl TokenManager {
     /// it is safe to call from the UI thread on a timer.
     #[allow(dead_code)]
     pub fn token_signature(&self) -> Result<String, String> {
+        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let slots = self
             .pkcs11
             .get_slots_with_token()
@@ -1108,6 +1116,7 @@ impl TokenManager {
 
     /// Enumerate tokens and X.509 certificates.
     pub fn list_tokens(&self) -> Result<Value, String> {
+        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let slots = self
             .pkcs11
             .get_slots_with_token()
@@ -1211,6 +1220,10 @@ impl TokenManager {
 
     /// Signing entry point with explicit hash / CMS options.
     pub fn sign_with(&self, pin: &str, data: &[u8], opts: &SignOptions) -> Result<Value, String> {
+        if data.is_empty() {
+            return Err("no data to sign".to_string());
+        }
+        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let slots = self
             .pkcs11
             .get_slots_with_token()

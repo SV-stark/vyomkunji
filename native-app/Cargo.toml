@@ -1,6 +1,6 @@
 [package]
 name = "vyomkunji"
-version = "0.6.3"
+version = "0.6.4"
 edition = "2024"
 # The dependency graph (egui/eframe 0.36, fastframe v0.17.0) already requires a
 # recent toolchain; the 2024 edition needs Rust 1.85 or newer, and fastframe

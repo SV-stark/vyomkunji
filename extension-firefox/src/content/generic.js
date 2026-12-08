@@ -207,14 +207,21 @@
         for (const c of (t.certs || [])) {
           certificates.push({
             alias: c.cn || c.subject || c.id || "DSC",
+            commonName: c.cn || "",
+            CommonName: c.cn || "",
             serialNumber: c.serial || "",
+            SerialNumber: c.serial || "",
             serial: c.serial || "",
             subject: c.subject || ("CN=" + (c.cn || "")),
             issuer: c.issuer || "",
+            Issuer: c.issuer || "",
             notBefore: c.notBefore || "",
             notAfter: c.notAfter || "",
+            ValidFrom: c.notBefore || "",
+            ValidTo: c.notAfter || "",
             certificate: c.der || "",
-            cert: c.der || ""
+            cert: c.der || "",
+            Cert: c.der || ""
           });
         }
       }
@@ -238,6 +245,22 @@
     } catch (_) {}
 
     const parsed = parseSigningPayload(body);
+    if (!parsed.data) {
+      window.postMessage(
+        {
+          source: "signer-content-response",
+          id: id,
+          ok: false,
+          signature: "",
+          pkcs7: "",
+          chain: [],
+          cert: "",
+          error: { code: "EMPTY_DATA", message: "No data to sign" }
+        },
+        "*"
+      );
+      return;
+    }
     const req = {
       id: id || uuid(),
       type: "sign",
@@ -280,13 +303,15 @@
     });
   }
 
+  const SIGN_DATA_SELECTOR =
+    "[data-sign-data], #signData, input[name='signData'], textarea[name='signData'], #signXML, input[name='signXML'], #digest, [data-digest], #signatureData";
+
   async function handleSignClick() {
-    const dataEl = document.querySelector(
-      "[data-sign-data], #signData, input[name='signData'], textarea[name='signData'], #signXML, input[name='signXML'], #digest, [data-digest], #signatureData"
-    );
+    const dataEl = document.querySelector(SIGN_DATA_SELECTOR);
     const rawData = dataEl
       ? dataEl.value || dataEl.getAttribute("data-sign-data") || dataEl.getAttribute("data-digest") || ""
       : "";
+    if (!rawData) return;
 
     let certCN = null;
     try {
@@ -335,6 +360,7 @@
   }
 
   function attach() {
+    if (!document.querySelector(SIGN_DATA_SELECTOR)) return;
     findSignButtons().forEach((btn) => {
       if (btn.dataset.signerAttached) return;
       btn.dataset.signerAttached = "1";
