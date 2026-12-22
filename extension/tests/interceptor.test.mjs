@@ -307,3 +307,64 @@ test("interceptor-main routes /DSC/ListCertificate and /DSC/ListToken to listTok
   assert.equal(reqs[0].action, "listTokens");
   assert.equal(reqs[1].action, "listTokens");
 });
+
+test("interceptor-main passes encrypted envelopes through to origFetch when emBridgeFallback is enabled", async () => {
+  const source = fs.readFileSync(
+    path.resolve("src/content/interceptor-main.js"),
+    "utf8"
+  );
+  const posted = [];
+  let origFetchCalled = false;
+  const fakeWindow = {
+    location: { host: "mca.gov.in", origin: "https://mca.gov.in" },
+    fetch: async () => {
+      origFetchCalled = true;
+      return new Response(JSON.stringify({ status: "success", via: "embridge" }), { status: 200 });
+    },
+    XMLHttpRequest: function () {},
+    WebSocket: function () {},
+    addEventListener: (type, fn) => {
+      if (type === "message") fakeWindow._onMessage = fn;
+    },
+    removeEventListener: () => {},
+    postMessage: (msg) => posted.push(msg)
+  };
+  fakeWindow.XMLHttpRequest.prototype = {};
+  fakeWindow.WebSocket.prototype = {};
+
+  const context = vm.createContext({
+    window: fakeWindow,
+    Response,
+    Request: typeof Request !== "undefined" ? Request : function () {},
+    Event: typeof Event !== "undefined" ? Event : function () {},
+    MessageEvent: typeof MessageEvent !== "undefined" ? MessageEvent : function () {},
+    CloseEvent: typeof CloseEvent !== "undefined" ? CloseEvent : function () {},
+    EventTarget: typeof EventTarget !== "undefined" ? EventTarget : function () {},
+    console: { log: () => {}, warn: () => {} },
+    setTimeout
+  });
+
+  vm.runInContext(source, context);
+  fakeWindow._onMessage({
+    source: fakeWindow,
+    origin: "https://mca.gov.in",
+    data: { source: "signer-config", emBridgeFallback: true }
+  });
+
+  const res = await fakeWindow.fetch("https://localhost.emudhra.com:26769/DSC/PKCSSign", {
+    method: "POST",
+    body: JSON.stringify({
+      encryptedRequest: "CIPHERTEXT_BASE64",
+      encryptionKeyId: "42"
+    })
+  });
+
+  assert.equal(origFetchCalled, true);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.via, "embridge");
+  const trace = posted.find((m) => m.source === "signer-page-trace");
+  assert.ok(trace);
+  assert.equal(trace.kind, "routed-via-embridge");
+  assert.equal(posted.some((m) => m.source === "signer-page-request"), false);
+});

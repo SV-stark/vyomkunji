@@ -6,6 +6,14 @@
   if (window.__signer_injected) return;
   window.__signer_injected = true;
 
+  let emBridgeFallback = false;
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== window || ev.origin !== window.location.origin) return;
+    if (ev.data && ev.data.source === "signer-config") {
+      emBridgeFallback = !!ev.data.emBridgeFallback;
+    }
+  });
+
   function isSignerUrl(url) {
     if (!url) return false;
     const str = String(url).toLowerCase();
@@ -188,6 +196,11 @@
 
     const encryptedEnvelope = parseEmBridgeEncryptedEnvelope(String(body));
     if (encryptedEnvelope) {
+      if (emBridgeFallback && transport !== "ws") {
+        traceLocal(transport || "http", "routed-via-embridge", url, body);
+        console.log("[VyomKunji Main-World] Passing encrypted emBridge envelope through to local emBridge on", url);
+        return { __vk_passthrough: true };
+      }
       traceLocal(transport || "http", "encrypted-embridge-envelope", url, body);
       const keyNote = encryptedEnvelope.encryptionKeyId
         ? ` (encryptionKeyId: ${encryptedEnvelope.encryptionKeyId})`
@@ -253,6 +266,9 @@
         } catch (_) {}
       }
       const payload = await handleSignerRequest(url, body, "fetch");
+      if (payload && payload.__vk_passthrough) {
+        return origFetch.apply(this, arguments);
+      }
       const statusCode = payload.status === "success" ? 200 : (payload.status_code || 500);
       return new Response(JSON.stringify(payload), {
         status: statusCode,
@@ -281,6 +297,10 @@
     const origSend = xhr.send;
     xhr.send = function (body) {
       if (isIntercepted) {
+        if (emBridgeFallback && parseEmBridgeEncryptedEnvelope(String(body || ""))) {
+          traceLocal("xhr", "routed-via-embridge", targetUrl, body);
+          return origSend.apply(xhr, arguments);
+        }
         handleSignerRequest(targetUrl, body, "xhr").then((respData) => {
           const text = JSON.stringify(respData);
           const statusCode = respData.status === "success" ? 200 : (respData.status_code || 500);

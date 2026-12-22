@@ -1353,6 +1353,39 @@ impl App {
                 } else {
                     kv(ui, "Active module", "(none)", false);
                 }
+
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Check local emBridge").clicked() {
+                        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 26769));
+                        let ok = std::net::TcpStream::connect_timeout(
+                            &addr,
+                            Duration::from_millis(250),
+                        )
+                        .is_ok();
+                        self.embridge_running = Some(ok);
+                        self.set_status(
+                            if ok { Level::Ok } else { Level::Info },
+                            if ok {
+                                "emBridge detected on 127.0.0.1:26769".to_string()
+                            } else {
+                                "emBridge not detected on 127.0.0.1:26769".to_string()
+                            },
+                        );
+                    }
+                    match self.embridge_running {
+                        Some(true) => chip(ui, "emBridge listening (:26769)", ok()),
+                        Some(false) => chip(ui, "emBridge not running", text_faint()),
+                        None => {}
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(
+                        "Enable \"Fall back to installed emBridge\" in the browser extension options to route encrypted emBridge envelopes to it.",
+                    )
+                    .size(11.0)
+                    .color(text_faint()),
+                );
             });
 
             ui.add_space(14.0);

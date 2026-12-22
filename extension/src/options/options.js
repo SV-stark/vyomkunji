@@ -124,5 +124,27 @@ $("btnClearTrace")?.addEventListener("click", async () => {
   await loadTrace();
 });
 
+async function loadFallbackOption() {
+  const el = $("emBridgeFallback");
+  if (!el) return;
+  try {
+    const stored = await chrome.storage.local.get("emBridgeFallback");
+    el.checked = !!stored.emBridgeFallback;
+  } catch (_) {}
+}
+
+$("emBridgeFallback")?.addEventListener("change", (e) => {
+  const enabled = !!e.target.checked;
+  chrome.storage.local.set({ emBridgeFallback: enabled });
+  const notice = $("fallbackNotice");
+  if (notice) {
+    notice.textContent = enabled ? "Fallback enabled" : "Fallback disabled";
+    setTimeout(() => {
+      notice.textContent = "";
+    }, 2500);
+  }
+});
+
 loadStatus();
 loadTrace();
+loadFallbackOption();

@@ -201,12 +201,43 @@
       script.src = chrome.runtime.getURL("src/content/interceptor-main.js");
       script.onload = function () {
         this.remove();
+        syncEmBridgeFallback();
       };
       (document.head || document.documentElement).appendChild(script);
     } catch (e) {
       console.warn("[VyomKunji] could not inject main-world interceptor", e);
     }
   }
+
+  function syncEmBridgeFallback() {
+    try {
+      Promise.resolve(chrome.storage.local.get("emBridgeFallback"))
+        .then((stored) => {
+          window.postMessage(
+            {
+              source: "signer-config",
+              emBridgeFallback: !!(stored && stored.emBridgeFallback)
+            },
+            location.origin
+          );
+        })
+        .catch(() => {});
+    } catch (_) {}
+  }
+
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.emBridgeFallback) {
+        window.postMessage(
+          {
+            source: "signer-config",
+            emBridgeFallback: !!changes.emBridgeFallback.newValue
+          },
+          location.origin
+        );
+      }
+    });
+  } catch (_) {}
 
   // Bridge messages from the page's main-world interceptor to the background native host
   window.addEventListener("message", async (ev) => {

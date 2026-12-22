@@ -183,6 +183,7 @@ impl App {
             pin_timeout_min,
             demo_key,
             close_to_tray: get_bool("closeToTray", true),
+            embridge_running: None,
             last_token_check: Instant::now(),
             next_auto_try: Instant::now(),
             selected_module: configured.clone(),

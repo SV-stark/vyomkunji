@@ -38,7 +38,7 @@
 </head>
 <body>
   <h1>VyomKunji India G2C — Settings</h1>
-  <div class="subtitle">Driverless, Java-Free Digital Signature Client for Indian Government Portals</div>
+  <div class="subtitle">Java-Free PKCS#11 Digital Signature Client for Indian Government Portals</div>
 
   <h2>System Diagnostics &amp; Bridge Status</h2>
   <div class="card">
@@ -70,6 +70,22 @@
       <span id="certCount" style="font-size: 12px; color: #6b7280;">Scanning token…</span>
       <span id="saveNotice" class="save-notice"></span>
     </div>
+  </div>
+
+  <h2>emBridge Encrypted Envelope Fallback</h2>
+  <div class="card">
+    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px;">
+      <input id="emBridgeFallback" type="checkbox" style="margin-top: 4px;">
+      <span>
+        <strong>Fall back to installed emBridge for encrypted requests</strong><br>
+        <span style="font-size: 12px; color: #4b5563;">
+          When a portal sends an encrypted <code>emBridge</code> envelope (<code>encryptedRequest</code> / <code>encryptionKeyId</code>),
+          pass the request directly to your locally installed <code>emBridge</code> service (<code>localhost.emudhra.com:26769</code>)
+          instead of returning HTTP 422. Plaintext requests continue to use VyomKunji. Note: <code>emBridge</code> owns its own PIN prompt for those calls.
+        </span>
+      </span>
+    </label>
+    <div id="fallbackNotice" class="save-notice"></div>
   </div>
 
   <h2>Recent Portal Signer Requests</h2>

@@ -218,6 +218,7 @@ struct App {
     pin_timeout_min: u32,
     demo_key: bool,
     close_to_tray: bool,
+    embridge_running: Option<bool>,
     last_token_check: Instant,
     next_auto_try: Instant,
     selected_module: String,
