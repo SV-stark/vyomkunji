@@ -83,22 +83,22 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             base: fastframe_theme::Base::Dark,
-            window: rgb(0x0A, 0x0D, 0x13),
-            panel: rgb(0x11, 0x16, 0x20),
-            surface: rgb(0x16, 0x1C, 0x28),
-            surface_hover: rgb(0x1C, 0x24, 0x33),
-            surface_active: rgb(0x24, 0x2E, 0x40),
-            outline: rgb(0x24, 0x2D, 0x3E),
-            text: rgb(0xE9, 0xED, 0xF5),
-            secondary: rgb(0x8E, 0x99, 0xAD),
-            dim: rgb(0x5E, 0x69, 0x7D),
-            accent: rgb(0x4C, 0x8D, 0xFF),
-            accent_hover: rgb(0x6C, 0xA3, 0xFF),
+            window: rgb(0x0B, 0x0F, 0x17),
+            panel: rgb(0x10, 0x15, 0x20),
+            surface: rgb(0x15, 0x1B, 0x27),
+            surface_hover: rgb(0x1B, 0x23, 0x32),
+            surface_active: rgb(0x23, 0x2D, 0x40),
+            outline: rgb(0x24, 0x30, 0x44),
+            text: rgb(0xEB, 0xEF, 0xF7),
+            secondary: rgb(0x98, 0xA3, 0xB8),
+            dim: rgb(0x6B, 0x77, 0x8D),
+            accent: rgb(0x4F, 0x8C, 0xFF),
+            accent_hover: rgb(0x6F, 0xA3, 0xFF),
             on_accent: Color32::WHITE,
-            danger: rgb(0xFF, 0x5F, 0x5F),
-            warning: rgb(0xFF, 0xB0, 0x20),
-            overlay: rgb(0x08, 0x0B, 0x10),
-            shadow: Color32::from_black_alpha(90),
+            danger: rgb(0xFF, 0x62, 0x62),
+            warning: rgb(0xF5, 0xB0, 0x2E),
+            overlay: rgb(0x09, 0x0D, 0x14),
+            shadow: Color32::from_black_alpha(64),
             accent2: rgb(0x8B, 0x5C, 0xF6),
             ok: rgb(0x2F, 0xD0, 0x7A),
         }
@@ -107,24 +107,24 @@ impl Palette {
     pub fn light() -> Self {
         Self {
             base: fastframe_theme::Base::Light,
-            window: rgb(0xF7, 0xF8, 0xFA),
+            window: rgb(0xF4, 0xF6, 0xFA),
             panel: rgb(0xFF, 0xFF, 0xFF),
             surface: rgb(0xFF, 0xFF, 0xFF),
-            surface_hover: rgb(0xF1, 0xF3, 0xF7),
-            surface_active: rgb(0xE8, 0xEC, 0xF2),
-            outline: rgb(0xDF, 0xE4, 0xEC),
-            text: rgb(0x12, 0x18, 0x22),
-            secondary: rgb(0x5B, 0x66, 0x78),
-            dim: rgb(0x8B, 0x95, 0xA6),
+            surface_hover: rgb(0xEF, 0xF2, 0xF7),
+            surface_active: rgb(0xE4, 0xE9, 0xF2),
+            outline: rgb(0xDC, 0xE2, 0xEC),
+            text: rgb(0x11, 0x18, 0x27),
+            secondary: rgb(0x53, 0x60, 0x73),
+            dim: rgb(0x7E, 0x8A, 0x9E),
             accent: rgb(0x25, 0x63, 0xEB),
             accent_hover: rgb(0x1D, 0x54, 0xC7),
             on_accent: Color32::WHITE,
             danger: rgb(0xD9, 0x3F, 0x3F),
-            warning: rgb(0xC1, 0x7D, 0x0A),
-            overlay: rgb(0xE9, 0xED, 0xF3),
-            shadow: Color32::from_black_alpha(28),
+            warning: rgb(0xB4, 0x74, 0x08),
+            overlay: rgb(0xEC, 0xF0, 0xF6),
+            shadow: Color32::from_black_alpha(18),
             accent2: rgb(0x7C, 0x3A, 0xED),
-            ok: rgb(0x18, 0x8A, 0x4B),
+            ok: rgb(0x15, 0x80, 0x3D),
         }
     }
 }
@@ -243,6 +243,12 @@ pub fn text_faint() -> Color32 {
 pub fn accent() -> Color32 {
     current().accent
 }
+pub fn on_accent() -> Color32 {
+    current().on_accent
+}
+pub fn overlay() -> Color32 {
+    current().overlay
+}
 pub fn accent2() -> Color32 {
     current().accent2
 }
@@ -262,23 +268,23 @@ pub fn tint(c: Color32, a: u8) -> Color32 {
 }
 
 pub fn radius() -> CornerRadius {
-    CornerRadius::same(12)
+    CornerRadius::same(10)
 }
 pub fn radius_sm() -> CornerRadius {
-    CornerRadius::same(8)
+    CornerRadius::same(7)
 }
 
 pub fn shadow() -> Shadow {
     let c = current().shadow;
     Shadow {
-        offset: [0, 6],
-        blur: 18,
-        spread: 2,
+        offset: [0, 3],
+        blur: 10,
+        spread: 0,
         color: c,
     }
 }
 
-/// A card container.
+/// A card container with subtle elevation and hairline border.
 pub fn card_frame(fill: Option<Color32>) -> egui::Frame {
     egui::Frame::new()
         .fill(fill.unwrap_or_else(card))
@@ -286,6 +292,15 @@ pub fn card_frame(fill: Option<Color32>) -> egui::Frame {
         .corner_radius(radius())
         .inner_margin(Margin::same(16))
         .shadow(shadow())
+}
+
+/// A flat nested container (for sidebar status boxes, digest previews, banners).
+pub fn subcard_frame(fill: Option<Color32>, stroke_color: Option<Color32>) -> egui::Frame {
+    egui::Frame::new()
+        .fill(fill.unwrap_or_else(overlay))
+        .stroke(Stroke::new(1.0_f32, stroke_color.unwrap_or_else(border)))
+        .corner_radius(radius_sm())
+        .inner_margin(Margin::symmetric(12, 10))
 }
 
 // ------------------------------------------------------------------ styling
@@ -313,7 +328,6 @@ fn style_for(p: &Palette) -> egui::Style {
         },
         extreme_bg_color: p.overlay,
         faint_bg_color: p.panel,
-        code_bg_color: p.window,
         hyperlink_color: p.accent,
         warn_fg_color: p.warning,
         error_fg_color: p.danger,
@@ -366,12 +380,12 @@ fn style_for(p: &Palette) -> egui::Style {
         ..style.visuals
     };
 
-    style.spacing.item_spacing = egui::vec2(10.0, 10.0);
-    style.spacing.button_padding = egui::vec2(12.0, 8.0);
-    style.spacing.window_margin = Margin::same(18);
+    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 7.0);
+    style.spacing.window_margin = Margin::same(16);
     style.spacing.menu_margin = Margin::same(8);
-    style.spacing.scroll.bar_width = 8.0;
-    style.spacing.scroll.floating_allocated_width = 8.0;
+    style.spacing.scroll.bar_width = 7.0;
+    style.spacing.scroll.floating_allocated_width = 7.0;
 
     style.text_styles.insert(
         TextStyle::Heading,

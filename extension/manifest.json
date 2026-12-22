@@ -137,7 +137,8 @@
       ],
       "js": ["src/content/interceptor-main.js"],
       "run_at": "document_start",
-      "world": "MAIN"
+      "world": "MAIN",
+      "all_frames": true
     },
     {
       "matches": ["https://*.incometax.gov.in/*", "https://incometax.gov.in/*"],
@@ -187,7 +188,8 @@
         "https://*.gov.in/*", "https://*.nic.in/*"
       ],
       "js": ["src/content/generic.js"],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "action": {

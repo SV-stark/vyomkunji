@@ -9,46 +9,48 @@
   function isSignerUrl(url) {
     if (!url) return false;
     const str = String(url).toLowerCase();
-    const isLocal = str.includes("127.0.0.1") || str.includes("localhost");
-    if (!isLocal) return false;
-
-    // Common ports for Indian government DSC signers:
-    // 8080-8090 (emSigner), 1440-1450 (emBridge), 1580-1590 (legacy DSC signer),
-    // 1625-1635 (NICDSign), 26000-26005 (CrisSigner), 9090-9100
-    const portMatch = str.match(/:(\d+)/);
-    if (portMatch) {
-      const port = parseInt(portMatch[1], 10);
-      if (
-        (port >= 8080 && port <= 8090) ||
-        (port >= 1440 && port <= 1450) ||
-        (port >= 1580 && port <= 1590) ||
-        (port >= 1625 && port <= 1635) ||
-        (port >= 26000 && port <= 26005) ||
-        (port >= 9090 && port <= 9100) ||
-        port === 4567 || port === 5678 || port === 12000 || port === 12001
-      ) {
-        return true;
-      }
-    }
-
     return (
-      str.includes("emsigner") ||
-      str.includes("embridge") ||
-      str.includes("crissigner") ||
-      str.includes("dsigner") ||
-      str.includes("dsc") ||
-      str.includes("sign") ||
-      str.includes("token") ||
-      str.includes("cert") ||
-      str.includes("pki")
+      str.includes("://127.0.0.1") ||
+      str.includes("://localhost") ||
+      str.includes("://localhost.emudhra.com") ||
+      str.includes("://[::1]")
     );
+  }
+
+  function parseEmBridgeEncryptedEnvelope(body) {
+    if (!body || typeof body !== "string") return null;
+    const trimmed = body.trim();
+    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === "object" && Object.prototype.hasOwnProperty.call(obj, "encryptedRequest")) {
+        return {
+          encryptedRequest: obj.encryptedRequest,
+          encryptionKeyId: obj.encryptionKeyId != null ? String(obj.encryptionKeyId) : null
+        };
+      }
+    } catch (_) {}
+    return null;
   }
 
   function isHealthUrl(url, body) {
     const str = String(url || "").toLowerCase();
     const compactBody = String(body || "").toLowerCase().replace(/\s+/g, "");
     const path = str.split("?")[0].replace(/^(https?|ws|wss):\/\/[^/]+/i, "").toLowerCase();
-    if (path === "" || path === "/" || path === "/isalive" || path === "/check" || path === "/ping" || path === "/version" || path === "/status" || path === "/checkservice") {
+    if (
+      path === "" ||
+      path === "/" ||
+      path === "/isalive" ||
+      path === "/check" ||
+      path === "/ping" ||
+      path === "/version" ||
+      path === "/status" ||
+      path === "/checkservice" ||
+      path.endsWith("/isalive") ||
+      path.endsWith("/check") ||
+      path.endsWith("/status") ||
+      path.endsWith("/checkservice")
+    ) {
       return true;
     }
     if (path.includes("version") && !path.includes("sign")) {
@@ -76,13 +78,14 @@
       str.includes("getcertificate") ||
       str.includes("getcertlist") ||
       str.includes("dsc/getcert") ||
-      str.includes("listtokens") ||
+      str.includes("listtoken") ||
       str.includes("gettokens") ||
       str.includes("gettokenlist") ||
       str.includes("certlist") ||
       str.includes("getdetails") ||
       str.includes("dscdetails") ||
       str.includes("listcertificates") ||
+      str.includes("listcertificate") ||
       str.includes("fetchcertificates") ||
       compactBody.includes('"action":"getcertificates"') ||
       compactBody.includes('"action":"getcert"') ||
@@ -108,6 +111,7 @@
     return new Promise((resolve) => {
       function onMessage(ev) {
         if (!ev.data || ev.data.source !== "signer-content-response" || ev.data.id !== id) return;
+        if (ev.source !== window || ev.origin !== window.location.origin) return;
         window.removeEventListener("message", onMessage);
         resolve(ev.data);
       }
@@ -121,13 +125,31 @@
           url: String(url),
           body: body ? String(body) : ""
         },
-        "*"
+        window.location.origin
       );
     });
   }
 
-  async function handleSignerRequest(url, body) {
+  function traceLocal(transport, kind, url, body) {
+    try {
+      window.postMessage(
+        {
+          source: "signer-page-trace",
+          portal: window.location.host,
+          transport: transport,
+          kind: kind,
+          url: String(url || ""),
+          body: String(body || "").slice(0, 300),
+          at: new Date().toISOString()
+        },
+        window.location.origin
+      );
+    } catch (_) {}
+  }
+
+  async function handleSignerRequest(url, body, transport) {
     if (isHealthUrl(url, body)) {
+      traceLocal(transport || "http", "health", url, body);
       console.log("[VyomKunji Main-World] Responded to health check on", url);
       return {
         status: "success",
@@ -139,6 +161,7 @@
     }
 
     if (isCertListUrl(url, body)) {
+      traceLocal(transport || "http", "listTokens", url, body);
       console.log("[VyomKunji Main-World] Intercepted certificate list query on", url);
       const resp = await requestFromContent("listTokens", url, body);
       const certList = (resp && Array.isArray(resp.certificates)) ? resp.certificates : [];
@@ -154,6 +177,7 @@
     }
 
     if (!body || !String(body).trim()) {
+      traceLocal(transport || "http", "empty-sign-ignored", url, body);
       return {
         status: "failed",
         status_code: 400,
@@ -161,6 +185,28 @@
         error: "No signing payload provided"
       };
     }
+
+    const encryptedEnvelope = parseEmBridgeEncryptedEnvelope(String(body));
+    if (encryptedEnvelope) {
+      traceLocal(transport || "http", "encrypted-embridge-envelope", url, body);
+      const keyNote = encryptedEnvelope.encryptionKeyId
+        ? ` (encryptionKeyId: ${encryptedEnvelope.encryptionKeyId})`
+        : "";
+      const msg =
+        `Portal sent an encrypted emBridge envelope${keyNote} on ${url}. ` +
+        "VyomKunji does not include emBridge's proprietary encryptionKeyId-to-AES-key dictionary.";
+      console.warn("[VyomKunji Main-World]", msg);
+      return {
+        status: "failed",
+        status_code: 422,
+        errorCode: "ENCRYPTED_EMBRIDGE_ENVELOPE",
+        encryptionKeyId: encryptedEnvelope.encryptionKeyId,
+        errorMessage: msg,
+        error: msg
+      };
+    }
+
+    traceLocal(transport || "http", "sign", url, body);
 
     console.log("[VyomKunji Main-World] Intercepted signing request on", url);
     const resp = await requestFromContent("sign", url, body);
@@ -200,9 +246,14 @@
   window.fetch = async function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
     if (isSignerUrl(url)) {
-      const body = init && init.body ? init.body : "";
-      const payload = await handleSignerRequest(url, body);
-      const statusCode = payload.status === "success" ? 200 : 500;
+      let body = init && init.body ? init.body : "";
+      if (!body && typeof Request !== "undefined" && input instanceof Request) {
+        try {
+          body = await input.clone().text();
+        } catch (_) {}
+      }
+      const payload = await handleSignerRequest(url, body, "fetch");
+      const statusCode = payload.status === "success" ? 200 : (payload.status_code || 500);
       return new Response(JSON.stringify(payload), {
         status: statusCode,
         headers: { "Content-Type": "application/json" }
@@ -230,15 +281,18 @@
     const origSend = xhr.send;
     xhr.send = function (body) {
       if (isIntercepted) {
-        handleSignerRequest(targetUrl, body).then((respData) => {
+        handleSignerRequest(targetUrl, body, "xhr").then((respData) => {
           const text = JSON.stringify(respData);
-          const statusCode = respData.status === "success" ? 200 : 500;
+          const statusCode = respData.status === "success" ? 200 : (respData.status_code || 500);
 
           Object.defineProperty(xhr, "readyState", { value: 4, writable: true });
           Object.defineProperty(xhr, "status", { value: statusCode, writable: true });
           Object.defineProperty(xhr, "statusText", { value: statusCode === 200 ? "OK" : "Error", writable: true });
           Object.defineProperty(xhr, "responseText", { value: text, writable: true });
-          Object.defineProperty(xhr, "response", { value: text, writable: true });
+          Object.defineProperty(xhr, "response", {
+            value: xhr.responseType === "json" ? respData : text,
+            writable: true
+          });
 
           if (typeof xhr.onreadystatechange === "function") xhr.onreadystatechange();
           if (typeof xhr.onload === "function") xhr.onload();
@@ -266,7 +320,7 @@
       ws.protocol = Array.isArray(protocols) ? protocols[0] : (protocols || "");
       ws.binaryType = "blob";
       ws.send = function (data) {
-        handleSignerRequest(url, data).then((respData) => {
+        handleSignerRequest(url, data, "ws").then((respData) => {
           const evt = new MessageEvent("message", { data: JSON.stringify(respData) });
           if (typeof ws.onmessage === "function") ws.onmessage(evt);
           ws.dispatchEvent(evt);

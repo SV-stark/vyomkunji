@@ -156,7 +156,7 @@
           ok: true,
           certificates: certificates
         },
-        "*"
+        location.origin
       );
       return;
     }
@@ -195,7 +195,7 @@
         cert: (resp && resp.cert) || "",
         error: resp && resp.error
       },
-      "*"
+      location.origin
     );
   });
 

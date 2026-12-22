@@ -72,6 +72,18 @@
     </div>
   </div>
 
+  <h2>Recent Portal Signer Requests</h2>
+  <div class="card">
+    <div class="row">
+      <span class="label">Captured localhost / WebSocket calls from portals</span>
+      <div style="display: flex; gap: 8px;">
+        <button id="btnCopyTrace" type="button">Copy Trace</button>
+        <button id="btnClearTrace" type="button" style="background: #6b7280;">Clear</button>
+      </div>
+    </div>
+    <pre id="traceLog" style="background:#111827;color:#e5e7eb;padding:10px;border-radius:6px;font-size:11px;max-height:180px;overflow:auto;margin:8px 0 0 0;">No portal signer calls captured yet.</pre>
+  </div>
+
   <h2>Supported Indian Government Portals</h2>
   <p style="font-size: 13px; color: #4b5563;">VyomKunji automatically intercepts DSC sign triggers across all Central and State government portals:</p>
   <table>

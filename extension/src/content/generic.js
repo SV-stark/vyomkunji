@@ -112,6 +112,23 @@
     if (obj.data && typeof obj.data === "object") target = obj.data;
     if (obj.payload && typeof obj.payload === "object") target = obj.payload;
 
+    if (
+      Object.prototype.hasOwnProperty.call(obj, "encryptedRequest") ||
+      Object.prototype.hasOwnProperty.call(target, "encryptedRequest")
+    ) {
+      const encryptionKeyId = target.encryptionKeyId ?? obj.encryptionKeyId ?? null;
+      return {
+        data: "",
+        hashAlg: "SHA256",
+        signAlg: "RSA",
+        alreadyHashed: false,
+        pkcs7: false,
+        certCN: null,
+        encryptedEnvelope: true,
+        encryptionKeyId: encryptionKeyId != null ? String(encryptionKeyId) : null
+      };
+    }
+
     const rawData =
       target.data ??
       target.signData ??
@@ -193,8 +210,25 @@
 
   // Bridge messages from the page's main-world interceptor to the background native host
   window.addEventListener("message", async (ev) => {
-    if (!ev.data || ev.data.source !== "signer-page-request") return;
-    if (ev.source !== window || ev.origin !== location.origin) return;
+    if (ev.source !== window || ev.origin !== location.origin || !ev.data) return;
+    if (ev.data.source === "signer-page-trace") {
+      try {
+        const stored = await chrome.storage.local.get("interceptTrace");
+        const list = Array.isArray(stored.interceptTrace) ? stored.interceptTrace : [];
+        list.unshift({
+          at: ev.data.at,
+          portal: ev.data.portal,
+          transport: ev.data.transport,
+          kind: ev.data.kind,
+          url: ev.data.url,
+          body: ev.data.body
+        });
+        if (list.length > 25) list.length = 25;
+        await chrome.storage.local.set({ interceptTrace: list });
+      } catch (_) {}
+      return;
+    }
+    if (ev.data.source !== "signer-page-request") return;
 
     const { id, action, body } = ev.data;
 
@@ -232,7 +266,7 @@
           ok: true,
           certificates: certificates
         },
-        "*"
+        location.origin
       );
       return;
     }
@@ -245,6 +279,28 @@
     } catch (_) {}
 
     const parsed = parseSigningPayload(body);
+    if (parsed.encryptedEnvelope) {
+      const keyNote = parsed.encryptionKeyId ? ` (encryptionKeyId: ${parsed.encryptionKeyId})` : "";
+      window.postMessage(
+        {
+          source: "signer-content-response",
+          id: id,
+          ok: false,
+          signature: "",
+          pkcs7: "",
+          chain: [],
+          cert: "",
+          error: {
+            code: "ENCRYPTED_EMBRIDGE_ENVELOPE",
+            encryptionKeyId: parsed.encryptionKeyId,
+            message:
+              `Encrypted emBridge request envelope${keyNote} cannot be decrypted without emBridge's proprietary AES key mapping.`
+          }
+        },
+        location.origin
+      );
+      return;
+    }
     if (!parsed.data) {
       window.postMessage(
         {
@@ -257,7 +313,7 @@
           cert: "",
           error: { code: "EMPTY_DATA", message: "No data to sign" }
         },
-        "*"
+        location.origin
       );
       return;
     }
@@ -287,7 +343,7 @@
         cert: (resp && resp.cert) || "",
         error: resp && resp.error
       },
-      "*"
+      location.origin
     );
   });
 

@@ -28,6 +28,7 @@ async function testConnection() {
     resultEl.className = "status-err";
   }
   await loadStatus();
+  await loadTrace();
 }
 
 async function loadStatus() {
@@ -95,4 +96,33 @@ $("defaultCertSelect").addEventListener("change", (e) => {
   }
 });
 
+async function loadTrace() {
+  const el = $("traceLog");
+  if (!el) return;
+  try {
+    const stored = await chrome.storage.local.get("interceptTrace");
+    const list = Array.isArray(stored.interceptTrace) ? stored.interceptTrace : [];
+    if (!list.length) {
+      el.textContent = "No portal signer calls captured yet.";
+      return;
+    }
+    el.textContent = list
+      .map((item) => `[${item.at}] ${item.portal} (${item.transport}/${item.kind}) ${item.url}${item.body ? "\n  body: " + item.body : ""}`)
+      .join("\n");
+  } catch (e) {
+    el.textContent = "Could not load trace: " + String(e);
+  }
+}
+
+$("btnCopyTrace")?.addEventListener("click", async () => {
+  const el = $("traceLog");
+  if (el) await navigator.clipboard.writeText(el.textContent || "");
+});
+
+$("btnClearTrace")?.addEventListener("click", async () => {
+  await chrome.storage.local.remove("interceptTrace");
+  await loadTrace();
+});
+
 loadStatus();
+loadTrace();

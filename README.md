@@ -3,7 +3,7 @@
 <img src="assets/icon-128.png" width="128" height="128" alt="VyomKunji App Icon" />
 
 # VyomKunji · व्योमकुंजी
-### Driverless, Java-Free Digital Signature (DSC) Client for Indian Government Portals
+### Java-Free PKCS#11 Digital Signature (DSC) Client for Indian Government Portals
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![CI Status](https://github.com/SV-stark/vyomkunji/actions/workflows/ci.yml/badge.svg)](https://github.com/SV-stark/vyomkunji/actions/workflows/ci.yml)
@@ -12,13 +12,18 @@
 [![Browsers](https://img.shields.io/badge/Browsers-Chrome%20(MV3)%20%7C%20Firefox%20(MV3)-orange.svg)](https://github.com/SV-stark/vyomkunji/releases/latest)
 
 <p align="center">
-  <b>No Java Runtime. No Vendor Token Drivers. No emSigner, emBridge, or CrisSigner.</b><br>
-  A unified, modern Rust desktop client and companion browser extension for effortless hardware DSC signing.
+  <b>No Java Runtime. No emSigner or CrisSigner.</b><br>
+  A unified, modern Rust desktop client and companion browser extension that talks directly to standard PKCS#11 token modules for hardware DSC signing.
 </p>
 
 </div>
 
 ---
+
+> [!WARNING]
+> **Early Alpha — May Not Work At All**
+>
+> VyomKunji is in an **early alpha** stage of development. It is experimental, largely untested across real hardware tokens and live government portals, and **might not work at all** on your system. APIs, signing flows, portal shims, and installers may break or change without notice. **Do not rely on it for critical or deadline-sensitive filings**—keep your existing official DSC utility available as a fallback.
 
 ## 📖 Overview
 
@@ -35,6 +40,11 @@ Digitally signing returns, forms, and compliance filings across Indian Governmen
 3. **Tray-Resident Desktop Daemon**: Runs silently in the Windows system tray with zero CPU overhead, automatically awakening to present an approval and PIN prompt only when a signature is requested.
 
 ---
+
+> [!NOTE]
+> **emBridge Compatibility**
+>
+> Unencrypted localhost endpoints (including `emBridge` health checks and plaintext `/DSC/ListToken`, `/DSC/ListCertificate`, and `/DSC/PKCSSign` requests) are routed by the extension. However, portals that wrap requests in an encrypted `emBridge` envelope (`{ "encryptedRequest": "...", "encryptionKeyId": "..." }`) **are not supported** — VyomKunji does not extract or bundle `emBridge`'s proprietary `encryptionKeyId → AES key` mapping. Those requests fail explicitly with HTTP `422` (`ENCRYPTED_EMBRIDGE_ENVELOPE`). See [docs/portal-integration/embridge.md](docs/portal-integration/embridge.md).
 
 ## 🏛️ Supported Portals
 
@@ -77,7 +87,7 @@ Digitally signing returns, forms, and compliance filings across Indian Governmen
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                    vyomkunji.exe                            │
-│  Desktop UI (egui 0.36 + fastframe resident tray shell)     │
+│  Desktop UI (egui 0.38 + fastframe resident tray shell)     │
 │   - Payload Digest Preview (SHA-1 / 256 / 384 / 512)        │
 │   - Portal & Browser Origin Confirmation + Portals Tab      │
 │   - Token, Certificate & Custom Driver Picker (rfd)         │

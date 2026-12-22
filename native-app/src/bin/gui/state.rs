@@ -197,6 +197,7 @@ impl App {
             status: "Starting…".to_string(),
             status_level: Level::Info,
             log: Vec::new(),
+            activity_filter: ActivityFilter::All,
             nav: Nav::Requests,
             signature: String::new(),
             signature_cn: String::new(),

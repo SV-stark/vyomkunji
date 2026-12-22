@@ -115,6 +115,13 @@ struct Pending {
 const DEMO_PIN: &str = "1234";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum ActivityFilter {
+    All,
+    Warn,
+    Err,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ManualSource {
     File,
     Text,
@@ -225,6 +232,7 @@ struct App {
     status: String,
     status_level: Level,
     log: Vec<LogEntry>,
+    activity_filter: ActivityFilter,
     nav: Nav,
     signature: String,
     signature_cn: String,
@@ -286,17 +294,116 @@ fn avatar(ui: &mut egui::Ui, text: &str, size: f32, color: egui::Color32) {
     );
 }
 
-/// Small tinted pill with a label.
+/// Allocate space and draw a crisp status dot so it never overlaps adjacent text.
+fn status_dot(ui: &mut egui::Ui, color: egui::Color32, radius: f32) {
+    let diameter = (radius * 2.0).max(8.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(diameter, diameter), egui::Sense::hover());
+    ui.painter().circle_filled(rect.center(), radius, color);
+}
+
+/// Minimal geometric vector icons drawn with egui's painter (crisp at every DPI).
+fn nav_icon(painter: &egui::Painter, center: egui::Pos2, nav: Nav, color: egui::Color32) {
+    let stroke = egui::Stroke::new(1.4_f32, color);
+    match nav {
+        Nav::Requests => {
+            let r = egui::Rect::from_center_size(center, egui::vec2(13.0, 10.0));
+            painter.rect_stroke(r, 2.0, stroke, egui::StrokeKind::Middle);
+            painter.line_segment(
+                [
+                    r.left_top() + egui::vec2(1.0, 1.5),
+                    center + egui::vec2(0.0, 1.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    r.right_top() + egui::vec2(-1.0, 1.5),
+                    center + egui::vec2(0.0, 1.0),
+                ],
+                stroke,
+            );
+        }
+        Nav::Certificates => {
+            let r = egui::Rect::from_center_size(center, egui::vec2(11.0, 13.0));
+            painter.rect_stroke(r, 2.0, stroke, egui::StrokeKind::Middle);
+            painter.circle_stroke(center + egui::vec2(0.0, -2.0), 2.5, stroke);
+            painter.line_segment(
+                [
+                    center + egui::vec2(-2.5, 3.0),
+                    center + egui::vec2(2.5, 3.0),
+                ],
+                stroke,
+            );
+        }
+        Nav::Sign => {
+            // Stylised nib / pen stroke.
+            let p1 = center + egui::vec2(-5.0, 4.5);
+            let p2 = center + egui::vec2(3.5, -4.0);
+            let p3 = center + egui::vec2(5.5, -2.0);
+            let p4 = center + egui::vec2(-3.0, 6.5);
+            painter.add(egui::Shape::closed_line(vec![p1, p2, p3, p4], stroke));
+            painter.line_segment(
+                [
+                    center + egui::vec2(-5.5, 6.0),
+                    center + egui::vec2(-3.5, 5.5),
+                ],
+                stroke,
+            );
+        }
+        Nav::Portals => {
+            // 2x2 grid.
+            for dx in [-3.5_f32, 3.5] {
+                for dy in [-3.5_f32, 3.5] {
+                    let r = egui::Rect::from_center_size(
+                        center + egui::vec2(dx, dy),
+                        egui::vec2(4.5, 4.5),
+                    );
+                    painter.rect_stroke(r, 1.0, stroke, egui::StrokeKind::Middle);
+                }
+            }
+        }
+        Nav::Activity => {
+            // Heartbeat / pulse line.
+            let pts = vec![
+                center + egui::vec2(-6.5, 0.5),
+                center + egui::vec2(-3.0, 0.5),
+                center + egui::vec2(-1.0, -4.5),
+                center + egui::vec2(1.5, 4.5),
+                center + egui::vec2(3.5, 0.5),
+                center + egui::vec2(6.5, 0.5),
+            ];
+            painter.add(egui::Shape::line(pts, stroke));
+        }
+        Nav::Settings => {
+            // Gear ring + inner dot.
+            painter.circle_stroke(center, 4.5, stroke);
+            painter.circle_filled(center, 1.5, color);
+            for i in 0..6 {
+                let a = (i as f32) * std::f32::consts::TAU / 6.0;
+                let dir = egui::vec2(a.cos(), a.sin());
+                painter.line_segment([center + dir * 4.8, center + dir * 6.5], stroke);
+            }
+        }
+    }
+}
+
+/// Small tinted pill with a label and subtle hairline border.
 fn chip(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
-    let font = Weight::Medium.font_id(11.0);
+    let font = Weight::Medium.font_id(10.5);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font.clone(), color);
-    let pad = egui::vec2(10.0, 4.0);
+    let pad = egui::vec2(9.0, 3.5);
     let size = galley.size() + pad * 2.0;
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, theme::radius_sm(), theme::tint(color, 38));
+        .rect_filled(rect, egui::CornerRadius::same(99), theme::tint(color, 30));
+    ui.painter().rect_stroke(
+        rect,
+        egui::CornerRadius::same(99),
+        egui::Stroke::new(1.0_f32, theme::tint(color, 72)),
+        egui::StrokeKind::Inside,
+    );
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -414,17 +521,15 @@ fn main() -> Result<(), eframe::Error> {
     }
     let waker = fastframe_shell::Waker::default();
     let app = App::new(&waker);
-    fastframe_shell::Shell::new(app, &waker)
-        .idle(fastframe_tray::idle)
-        .run(|lease| {
-            eframe::run_native(
-                "VyomKunji",
-                native_options(),
-                Box::new(move |cc| {
-                    let mut app = lease.take(&cc.egui_ctx);
-                    app.attach(&cc.egui_ctx);
-                    Ok(Box::new(Window { app }))
-                }),
-            )
-        })
+    fastframe_shell::Shell::new(app, &waker).run(|lease| {
+        eframe::run_native(
+            "VyomKunji",
+            native_options(),
+            Box::new(move |cc| {
+                let mut app = lease.take(&cc.egui_ctx);
+                app.attach(&cc.egui_ctx);
+                Ok(Box::new(Window { app }))
+            }),
+        )
+    })
 }
