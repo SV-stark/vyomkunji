@@ -6,6 +6,23 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.6.5] - 2026-12-22
+
+### Added
+- **Opt-in `emBridge` passthrough fallback (`options.html`, `options.js`, `generic.js`, `incometax.js`, `interceptor-main.js`)**: Added `emBridgeFallback` toggle in Chrome and Firefox extension options (default off) to route encrypted `emBridge` envelopes (`encryptedRequest` / `encryptionKeyId`) directly to the locally installed `emBridge` service (`localhost.emudhra.com:26769`) instead of failing with HTTP `422`, traced as `routed-via-embridge`.
+- **Local `emBridge` port probe & polling pause (`gui.rs`, `state.rs`, `render.rs`, `main.rs`)**: Added an on-demand **Check local emBridge** button (250 ms TCP probe on `127.0.0.1:26769`) in Settings and an `emBridgeActive` message that pauses PKCS#11 token presence polling for 15 s during `emBridge` passthrough to reduce USB token contention.
+- **GUI navigation & visual polish (`theme.rs`, `gui.rs`, `render.rs`)**: Added vector sidebar icons, pending/certificate count badges, `Ctrl+1`–`6` shortcuts, `Enter` to approve in Requests, Activity severity filters (`All`, `Warnings+`, `Errors`), scrollable Settings split into focused cards, `Use for signing` shortcut in Certificate details, and an amber trust banner with copyable digest box for incoming requests.
+
+### Changed
+- **Toolchain & dependencies (`Cargo.toml`, `Cargo.lock`)**: Bumped MSRV `rust-version` to `"1.100"`, upgraded `eframe`/`egui` to `0.38.1` and `fastframe-*` crates to `v0.20.0` (removed `Visuals::code_bg_color` and `.idle(fastframe_tray::idle)`), and aligned direct `tray-icon` back to `0.27` to avoid compiling two versions alongside `fastframe-tray`.
+- **Documentation & repo hygiene (`README.md`, `docs/portal-integration/embridge.md`, `.gitignore`)**: Added an explicit early-alpha warning, clarified PKCS#11 requirements (instead of claiming zero vendor drivers), documented `emBridge` compatibility, and ignored local scratch/tool artifacts.
+
+### Fixed
+- **Tightened `postMessage` origin checks (`interceptor-main.js`, `incometax.js`, `generic.js`)**: Replaced wildcard `"*"` targets with `location.origin` and validated `ev.source`/`ev.origin` on page-script responses (updated `interceptor.test.mjs` mocks accordingly).
+- **GUI layout & text bugs (`render.rs`)**: Fixed certificate grid wrapping (`end_row()` on every card), clipped long certificate CN/token labels, fixed overlapping status dots via `status_dot()`, and replaced the hardcoded `"VyomKunji 0.3.0"` sidebar label with `env!("CARGO_PKG_VERSION")`.
+
+---
+
 ## [0.6.4] - 2026-12-08
 
 ### Fixed

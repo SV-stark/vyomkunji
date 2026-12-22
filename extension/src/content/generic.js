@@ -243,6 +243,9 @@
   window.addEventListener("message", async (ev) => {
     if (ev.source !== window || ev.origin !== location.origin || !ev.data) return;
     if (ev.data.source === "signer-page-trace") {
+      if (ev.data.kind === "routed-via-embridge") {
+        sendNative({ id: uuid(), type: "emBridgeActive", portal: PORTAL }).catch(() => {});
+      }
       try {
         const stored = await chrome.storage.local.get("interceptTrace");
         const list = Array.isArray(stored.interceptTrace) ? stored.interceptTrace : [];

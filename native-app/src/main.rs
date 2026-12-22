@@ -224,6 +224,20 @@ fn handle(req: &Req, mock: bool) -> Resp {
                 ..Default::default()
             }
         }
+        "emBridgeActive" => {
+            let _ = bridge::request_gui(
+                &serde_json::json!({
+                    "type": "emBridgeActive",
+                    "portal": req.portal
+                }),
+                Duration::from_millis(300),
+            );
+            Resp {
+                id: req.id.clone(),
+                ok: true,
+                ..Default::default()
+            }
+        }
         "selectCert" => {
             let payload = req.payload.clone().unwrap_or(Value::Null);
             let cert_cn = payload

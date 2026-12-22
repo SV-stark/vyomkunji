@@ -184,6 +184,7 @@ impl App {
             demo_key,
             close_to_tray: get_bool("closeToTray", true),
             embridge_running: None,
+            embridge_pause_until: None,
             last_token_check: Instant::now(),
             next_auto_try: Instant::now(),
             selected_module: configured.clone(),
@@ -447,6 +448,12 @@ impl App {
         if self.demo_key || self.sign_rx.is_some() {
             return;
         }
+        if self
+            .embridge_pause_until
+            .is_some_and(|until| Instant::now() < until)
+        {
+            return;
+        }
         // Throttle.
         if self.last_token_check.elapsed() < Duration::from_secs(3) {
             return;
@@ -626,6 +633,20 @@ impl App {
                 "token_connected": (self.manager.is_some() || self.demo_key) && !self.certs.is_empty(),
                 "tokens": tokens_val,
             }));
+            return;
+        }
+
+        if rtype == "emBridgeActive" {
+            self.embridge_pause_until = Some(Instant::now() + Duration::from_secs(15));
+            let portal = req
+                .get("portal")
+                .and_then(|v| v.as_str())
+                .unwrap_or("portal");
+            self.set_status(
+                Level::Info,
+                format!("Paused token polling briefly for emBridge ({portal})"),
+            );
+            let _ = resp.send(serde_json::json!({ "ok": true }));
             return;
         }
 
